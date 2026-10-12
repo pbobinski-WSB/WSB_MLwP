@@ -9,7 +9,7 @@ from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.cluster import KMeans
+from sklearn.cluster import KMeans, DBSCAN   
 
 from sklearn.linear_model import Perceptron
 from sklearn.neural_network import MLPClassifier
@@ -29,8 +29,9 @@ AVAILABLE_EXPERIMENTS = {
     5:"Przycięte Drzewo Decyzyjne",
     6:"Las Losowy",
     7:"k-Means z K=2",
-    8:"Perceptron (Scikit-learn)",
-    9:"MLP (Scikit-learn)"
+    8: "DBSCAN (Klasteryzacja gęstościowa)",
+    9:"Perceptron (Scikit-learn)",
+    10:"MLP (Scikit-learn)"
     
 }
 
@@ -40,7 +41,7 @@ def main(args):
     print(f"Uruchamiam eksperymenty o numerach: {sorted(list(experiments_to_run))}")
 
     # 1. Generowanie i przygotowanie danych
-    X, y = make_moons(n_samples=200, noise=0.2, random_state=42)
+    X, y = make_moons(n_samples=200, noise=0.1, random_state=42)
     print("Kształt danych wejściowych (X):", X.shape)
     print("Kształt etykiet (y):", y.shape)
 
@@ -171,8 +172,47 @@ def main(args):
         plt.grid(True)
         plt.show()
 
-
     if 8 in experiments_to_run:
+        print("------\n8. DBSCAN (Klasteryzacja gęstościowa)")
+        # Przy n_samples=200, noise=0.2 i danych X_scaled:
+        # eps=0.32 oraz min_samples=4 to idealny sweet-spot (nie przeskakuje szczeliny)
+        dbscan = DBSCAN(eps=0.32, min_samples=4)
+        clusters_dbscan = dbscan.fit_predict(X_scaled)
+
+        n_clusters_ = len(set(clusters_dbscan)) - (1 if -1 in clusters_dbscan else 0)
+        n_noise_ = list(clusters_dbscan).count(-1)
+
+        print(f"Liczba wykrytych klastrów: {n_clusters_}")
+        print(f"Liczba punktów uznanych za szum/anomalie (-1): {n_noise_}")
+
+        # Wizualizacja wyników z czytelnym oznaczeniem szumu
+        plt.figure(figsize=(10, 7))
+        
+        # Punkty zaklasyfikowane do klastrów (0, 1)
+        mask_klastry = (clusters_dbscan != -1)
+        scatter = plt.scatter(
+            X_scaled[mask_klastry, 0], X_scaled[mask_klastry, 1], 
+            c=clusters_dbscan[mask_klastry], cmap='tab10', s=55, edgecolors='k', linewidth=0.5,
+            label='Zidentyfikowane Klastry'
+        )
+        
+        # Punkty uznane za szum (-1) rysujemy jako czerwone krzyżyki (żeby rzucały się w oczy!)
+        mask_szum = (clusters_dbscan == -1)
+        if n_noise_ > 0:
+            plt.scatter(
+                X_scaled[mask_szum, 0], X_scaled[mask_szum, 1], 
+                color='red', marker='x', s=70, linewidth=1.5,
+                label=f'Wykryty Szum / Outliery ({n_noise_})'
+            )
+
+        plt.title(f'Wynik DBSCAN na "moons" (X_scaled)\nKlastry: {n_clusters_} | Wykryty szum: {n_noise_}', fontsize=12)
+        plt.xlabel("Cecha 1 (skalowana)")
+        plt.ylabel("Cecha 2 (skalowana)")
+        plt.legend(loc='upper right')
+        plt.grid(True)
+        plt.show()
+
+    if 9 in experiments_to_run:
         print("------\n8. Perceptron (Scikit-learn)")
         # --- Perceptron (model liniowy) ---
         perceptron = Perceptron(random_state=42)
@@ -184,7 +224,7 @@ def main(args):
         print(classification_report(y_test, y_pred_perc))
         plot_decision_boundary(perceptron, X_train_scaled, y_train, "Granica decyzyjna - Perceptron")
 
-    if 9 in experiments_to_run:
+    if 10 in experiments_to_run:
         print("------\n9. MLP (Scikit-learn)")
         # --- Perceptron Wielowarstwowy (MLP w Scikit-learn) ---
         mlp_sklearn = MLPClassifier(hidden_layer_sizes=(10, 5), max_iter=1000, random_state=42)
